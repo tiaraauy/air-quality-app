@@ -1,24 +1,24 @@
 import 'package:flutter/material.dart';
 
-import '../core/aqi_utils.dart';
-import '../core/constants.dart';
 import '../core/theme.dart';
 import '../models/air_quality.dart';
 import '../models/search_history.dart';
 import '../services/history_service.dart';
 import '../services/storage_service.dart';
 import '../services/waqi_service.dart';
-import '../widgets/aqi_card.dart';
-import '../widgets/error_view.dart';
-import '../widgets/glass_background.dart';
-import '../widgets/health_tip_card.dart';
+import '../widgets/air_quality_view.dart';
+import '../widgets/app_background.dart';
 import '../widgets/history_chips.dart';
-import '../widgets/loading_view.dart';
-import '../widgets/pollutant_tile.dart';
 import '../widgets/search_bar.dart';
+import 'city_screen.dart';
 
-/// Layar utama. Memakai StatefulWidget + setState (tanpa state management
-/// eksternal) dan FutureBuilder untuk 3 state: loading, error, sukses.
+/// Beranda: selalu menampilkan KOTA UTAMA (default Jakarta).
+///
+/// Alur navigasi:
+///   Beranda --(cari / pilih saran / tap riwayat)--> CityScreen
+///   CityScreen --(tombol ← / back HP / "Kembali ke Beranda")--> Beranda
+/// Jadi hasil pencarian (termasuk "kota tidak ditemukan") tidak pernah
+/// menggantikan Beranda.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.service, this.storage, this.history});
 
@@ -37,29 +37,17 @@ class _HomeScreenState extends State<HomeScreen> {
   late final HistoryService _historyService =
       widget.history ?? HistoryService();
 
+  /// null selama kota utama belum dibaca dari SharedPreferences.
+  HomeCity? _homeCity;
+
   /// Riwayat pencarian (SQLite) yang ditampilkan sebagai chip.
   List<SearchHistory> _history = const [];
-
-  /// Future yang sedang ditampilkan FutureBuilder.
-  /// PENTING: future dibuat di sini (lewat [_load]), BUKAN di dalam build(),
-  /// supaya API tidak dipanggil ulang setiap kali widget di-rebuild.
-  late Future<AirQuality> _future;
-
-  /// Request terakhir disimpan agar tombol "Coba lagi" bisa mengulanginya.
-  late Future<AirQuality> Function() _lastRequest;
 
   @override
   void initState() {
     super.initState();
-    // Di initState tidak boleh memanggil setState, jadi isi langsung.
-    _lastRequest = _loadInitial;
-    _future = _lastRequest();
+    _reloadHomeCity();
     _reloadHistory();
-  }
-
-  Future<void> _reloadHistory() async {
-    final items = await _historyService.getAll();
-    if (mounted) setState(() => _history = items);
   }
 
   @override
@@ -68,92 +56,65 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  /// Saat app dibuka: baca kota terakhir dari SharedPreferences,
-  /// bila belum ada pakai kota default. Membaca storage & memanggil API
-  /// ada dalam SATU future, jadi FutureBuilder tetap menampilkan loading.
-  Future<AirQuality> _loadInitial() async {
-    final saved = await _storage.loadLastCity();
-    return _fetchAndSave(saved ?? AppConstants.defaultCity);
+  Future<void> _reloadHomeCity() async {
+    final city = await _storage.loadHomeCity();
+    if (mounted) setState(() => _homeCity = city);
   }
 
-  /// Ambil data AQI, lalu simpan kota HANYA jika berhasil
-  /// (kota yang tidak ditemukan tidak ikut tersimpan).
-  /// Jika [label] diisi (pencarian dari user), catat juga ke riwayat SQLite.
-  Future<AirQuality> _fetchAndSave(String query, {String? label}) async {
-    final data = await _service.fetchByCity(query);
-    await _storage.saveLastCity(query);
-    if (label != null) {
-      await _historyService.add(query, label);
-      _reloadHistory();
-    }
-    return data;
+  Future<void> _reloadHistory() async {
+    final items = await _historyService.getAll();
+    if (mounted) setState(() => _history = items);
   }
 
-  /// Satu-satunya tempat future diganti -> FutureBuilder otomatis
-  /// kembali ke state loading lalu menampilkan hasil baru.
-  void _load(Future<AirQuality> Function() request) {
-    _lastRequest = request;
-    // Pakai blok {} — arrow (=>) akan "mengembalikan" Future dari setState
-    // dan Flutter menolaknya.
-    setState(() {
-      // .ignore() mencegah laporan "unhandled error" bila request gagal
-      // SEBELUM FutureBuilder sempat mendengarkan (ia baru subscribe di
-      // frame berikutnya). FutureBuilder tetap menerima error-nya.
-      _future = request()..ignore();
-    });
+  /// Buka halaman kota, lalu saat kembali perbarui riwayat & kota utama
+  /// (siapa tahu user menjadikan kota itu kota utama).
+  Future<void> _openCity(HomeCity city) async {
+    FocusScope.of(context).unfocus();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CityScreen(
+          city: city,
+          service: _service,
+          storage: _storage,
+          history: _historyService,
+          isHomeCity: city.query == _homeCity?.query,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    _reloadHistory();
+    _reloadHomeCity();
   }
 
   /// "jakarta" & "Jakarta " dianggap sama di riwayat (query di-lowercase),
-  /// label chip dibuat rapi: "kota baru" -> "Kota Baru".
-  void _searchCity(String city) {
-    final query = city.trim().toLowerCase();
+  /// label dibuat rapi: "kota baru" -> "Kota Baru".
+  void _searchCity(String text) {
+    final query = text.trim().toLowerCase();
     final label = query
         .split(RegExp(r'\s+'))
         .map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1))
         .join(' ');
-    _load(() => _fetchAndSave(query, label: label));
+    _openCity(HomeCity(query: query, label: label));
   }
 
   /// Saran kota dimuat lewat id stasiun ("@uid") agar tepat sasaran.
-  /// Label chip = bagian pertama nama stasiun ("Maros, Indonesia" -> "Maros").
-  void _selectStation(CitySuggestion s) => _load(
-    () => _fetchAndSave(
-      WaqiService.stationQuery(s.uid),
+  /// Label = bagian pertama nama stasiun ("Maros, Indonesia" -> "Maros").
+  void _selectStation(CitySuggestion s) => _openCity(
+    HomeCity(
+      query: WaqiService.stationQuery(s.uid),
       label: s.name.split(',').first.trim(),
     ),
   );
 
-  /// Tap chip riwayat -> muat ulang kota tersebut (dan naikkan ke atas).
   void _selectHistory(SearchHistory h) =>
-      _load(() => _fetchAndSave(h.query, label: h.label));
-
-  void _retry() => _load(_lastRequest);
-
-  /// True selama pull-to-refresh berlangsung.
-  bool _isRefreshing = false;
-
-  /// Pull-to-refresh: ulangi request terakhir. RefreshIndicator menunggu
-  /// Future ini selesai sebelum menyembunyikan spinner-nya.
-  Future<void> _refresh() async {
-    final future = _lastRequest()..ignore();
-    setState(() {
-      _isRefreshing = true;
-      _future = future;
-    });
-    try {
-      await future;
-    } catch (_) {
-      // Error ditampilkan oleh FutureBuilder, tidak perlu ditangani di sini.
-    } finally {
-      if (mounted) setState(() => _isRefreshing = false);
-    }
-  }
+      _openCity(HomeCity(query: h.query, label: h.label));
 
   @override
   Widget build(BuildContext context) {
+    final home = _homeCity;
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      body: GlassBackground(
+      body: AppBackground(
         child: SafeArea(
           bottom: false,
           child: Column(
@@ -164,15 +125,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Kualitas Udara', style: AppTheme.title),
+                    Text(
+                      'Kualitas Udara',
+                      style: AppTheme.title.copyWith(fontSize: 28),
+                    ),
                     const SizedBox(height: 2),
-                    Text('Data real-time dari WAQI', style: AppTheme.caption),
+                    Text(
+                      'Data real-time dari WAQI',
+                      style: AppTheme.body.copyWith(height: 1.2),
+                    ),
                   ],
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                child: GlassSearchBar(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                child: AppSearchBar(
                   onSubmitted: _searchCity,
                   onSuggestionSelected: _selectStation,
                   fetchSuggestions: _service.searchCities,
@@ -180,135 +147,62 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               // Chip riwayat hanya muncul bila sudah ada riwayat.
               if (_history.isNotEmpty) ...[
+                const _Label(
+                  icon: Icons.history_rounded,
+                  text: 'Pencarian terakhir',
+                ),
                 HistoryChips(items: _history, onTap: _selectHistory),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
               ],
-              Expanded(
-                child: RefreshIndicator(
-                  onRefresh: _refresh,
-                  color: AppTheme.accentCyan,
-                  backgroundColor: AppTheme.navyLight,
-                  child: FutureBuilder<AirQuality>(
-                    future: _future,
-                    builder: (context, snapshot) => AnimatedSwitcher(
-                      // Transisi halus (fade + geser sedikit) antar state.
-                      duration: const Duration(milliseconds: 350),
-                      switchInCurve: Curves.easeOutCubic,
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: SlideTransition(
-                          position: Tween(
-                            begin: const Offset(0, 0.03),
-                            end: Offset.zero,
-                          ).animate(animation),
-                          child: child,
-                        ),
-                      ),
-                      child: _buildState(snapshot),
-                    ),
+              if (home != null) ...[
+                _Label(
+                  icon: Icons.home_rounded,
+                  text: 'Kota utama · ${home.label}',
+                ),
+                Expanded(
+                  // Key = query kota utama: bila berganti, data dimuat ulang.
+                  child: AirQualityLoader(
+                    key: ValueKey(home.query),
+                    load: () => _service.fetchByCity(home.query),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
       ),
     );
   }
-
-  /// Memilih tampilan sesuai state FutureBuilder.
-  /// Key yang berbeda membuat AnimatedSwitcher tahu kapan harus animasi.
-  Widget _buildState(AsyncSnapshot<AirQuality> snapshot) {
-    final isWaiting = snapshot.connectionState != ConnectionState.done;
-
-    // 1) LOADING — kecuali saat pull-to-refresh dan data lama masih ada:
-    //    data lama tetap ditampilkan (FutureBuilder menyimpannya) supaya
-    //    layar tidak "berkedip" ke skeleton.
-    if (isWaiting && !(_isRefreshing && snapshot.hasData)) {
-      return const LoadingView(key: ValueKey('loading'));
-    }
-    // 2) ERROR
-    if (snapshot.hasError) {
-      return ErrorView(
-        key: ValueKey(snapshot.error),
-        error: snapshot.error!,
-        onRetry: _retry,
-      );
-    }
-    // 3) SUKSES
-    final data = snapshot.data!;
-    return _AirQualityContent(
-      key: ValueKey('${data.stationId}-${data.aqi}-${data.updatedAt}'),
-      data: data,
-    );
-  }
 }
 
-/// Isi layar saat data berhasil dimuat: kartu AQI, tips, dan grid detail.
-class _AirQualityContent extends StatelessWidget {
-  const _AirQualityContent({super.key, required this.data});
+/// Label kecil di atas sebuah bagian Beranda.
+class _Label extends StatelessWidget {
+  const _Label({required this.icon, required this.text});
 
-  final AirQuality data;
+  final IconData icon;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    final tiles = PollutantTile.listFor(data);
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-
-    return ListView(
-      // AlwaysScrollable agar pull-to-refresh tetap bisa walau konten pendek.
-      physics: const AlwaysScrollableScrollPhysics(),
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: EdgeInsets.fromLTRB(20, 4, 20, 32 + bottomInset),
-      children: [
-        AqiCard(data: data),
-        const SizedBox(height: 16),
-        HealthTipCard(category: AqiCategory.fromAqi(data.aqi)),
-        if (tiles.isNotEmpty) ...[
-          const SizedBox(height: 24),
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 12),
-            child: Text('Detail', style: AppTheme.subtitle),
-          ),
-          GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 0.95,
-            children: [
-              for (var i = 0; i < tiles.length; i++)
-                _StaggeredFadeIn(index: i, child: tiles[i]),
-            ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 15, color: AppTheme.primary),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.caption.copyWith(
+                color: AppTheme.textSecondary,
+                fontSize: 12.5,
+              ),
+            ),
           ),
         ],
-      ],
-    );
-  }
-}
-
-/// Tile muncul bergantian (fade + naik) — tile ke-i sedikit lebih lambat.
-class _StaggeredFadeIn extends StatelessWidget {
-  const _StaggeredFadeIn({required this.index, required this.child});
-
-  final int index;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 400 + index * 70),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, 16 * (1 - t)),
-          child: child,
-        ),
       ),
-      child: child,
     );
   }
 }

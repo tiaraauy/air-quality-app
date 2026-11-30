@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import '../core/aqi_utils.dart';
 import '../core/theme.dart';
 import '../models/air_quality.dart';
-import 'glass_card.dart';
+import 'blob_mascot.dart';
+import 'soft_card.dart';
 
-/// Kartu utama: nama kota, angka AQI besar, kategori, dan waktu update.
-/// Warna glow & label mengikuti kategori AQI.
+/// Kartu utama: nama stasiun, angka AQI besar, kategori, maskot, dan
+/// waktu update. Latar kartu diberi semburat warna kategori AQI.
 class AqiCard extends StatelessWidget {
   const AqiCard({super.key, required this.data});
 
@@ -16,101 +17,78 @@ class AqiCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final category = AqiCategory.fromAqi(data.aqi);
 
-    return GlassCard(
+    return SoftCard(
       borderRadius: AppTheme.radiusL,
-      glowColor: category.color,
-      padding: EdgeInsets.zero,
-      child: Stack(
+      padding: const EdgeInsets.fromLTRB(22, 20, 16, 20),
+      color: AppTheme.tint(category.color, 0.10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Orb dekoratif berwarna kategori di pojok kanan atas kartu,
-          // memberi kesan "cahaya" di balik kaca seperti referensi.
-          Positioned(
-            top: -70,
-            right: -50,
-            child: IgnorePointer(
-              child: Container(
-                width: 200,
-                height: 200,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      category.color.withValues(alpha: 0.35),
-                      category.color.withValues(alpha: 0),
-                    ],
+          Row(
+            children: [
+              Icon(Icons.location_on_rounded, size: 16, color: category.color),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  data.cityName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.body.copyWith(
+                    fontWeight: FontWeight.w700,
+                    height: 1.3,
                   ),
                 ),
               ),
-            ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.location_on_rounded,
-                      size: 18,
-                      color: AppTheme.accentCyan,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        data.cityName,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTheme.subtitle,
+                    Text('Indeks Kualitas Udara', style: AppTheme.caption),
+                    const SizedBox(height: 4),
+                    // Animasi angka "menghitung naik" dari 0 ke nilai AQI.
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: data.aqi.toDouble()),
+                      duration: const Duration(milliseconds: 900),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, value, _) => Text(
+                        '${value.round()}',
+                        semanticsLabel: 'AQI ${data.aqi}',
+                        style: AppTheme.aqiNumber,
                       ),
                     ),
+                    const SizedBox(height: 10),
+                    _CategoryPill(category: category),
                   ],
                 ),
-                const SizedBox(height: 20),
-                Text('Indeks Kualitas Udara', style: AppTheme.caption),
-                const SizedBox(height: 6),
-                // Animasi angka "menghitung naik" dari 0 ke nilai AQI.
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: data.aqi.toDouble()),
-                  duration: const Duration(milliseconds: 900),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, value, _) => Text(
-                    '${value.round()}',
-                    semanticsLabel: 'AQI ${data.aqi}',
-                    style: AppTheme.aqiNumber.copyWith(
-                      // Bayangan berwarna kategori agar angka terlihat menyala.
-                      shadows: [
-                        Shadow(
-                          color: category.color.withValues(alpha: 0.6),
-                          blurRadius: 24,
-                        ),
-                      ],
-                    ),
-                  ),
+              ),
+              const SizedBox(width: 8),
+              BlobMascot.forCategory(category, size: 116),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              const Icon(
+                Icons.schedule_rounded,
+                size: 14,
+                color: AppTheme.textMuted,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  data.updatedAt == null
+                      ? 'Waktu update tidak tersedia'
+                      : 'Diperbarui ${_formatTime(data.updatedAt!)}',
+                  style: AppTheme.caption,
                 ),
-                const SizedBox(height: 14),
-                _CategoryPill(category: category),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.schedule_rounded,
-                      size: 16,
-                      color: AppTheme.textMuted,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        data.updatedAt == null
-                            ? 'Waktu update tidak tersedia'
-                            : 'Diperbarui ${_formatTime(data.updatedAt!)}',
-                        style: AppTheme.caption,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
@@ -147,11 +125,10 @@ class _CategoryPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: category.color.withValues(alpha: 0.16),
+        color: AppTheme.surface,
         borderRadius: BorderRadius.circular(100),
-        border: Border.all(color: category.color.withValues(alpha: 0.5)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -162,17 +139,16 @@ class _CategoryPill extends StatelessWidget {
             decoration: BoxDecoration(
               color: category.color,
               shape: BoxShape.circle,
-              boxShadow: AppTheme.glow(category.color, strength: 2),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           Flexible(
             child: Text(
               category.label,
-              style: AppTheme.body.copyWith(
-                color: category.color,
-                fontWeight: FontWeight.w600,
-                height: 1.2,
+              style: AppTheme.caption.copyWith(
+                color: AppTheme.textPrimary,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),

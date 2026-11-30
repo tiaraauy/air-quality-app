@@ -1,17 +1,15 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
 import '../models/air_quality.dart';
 
-/// Search bar kaca + dropdown saran kota.
+/// Search bar putih membulat + dropdown saran kota.
 ///
-/// Dinamai `GlassSearchBar` agar tidak bentrok dengan widget `SearchBar`
+/// Dinamai `AppSearchBar` agar tidak bentrok dengan widget `SearchBar`
 /// bawaan Material. Widget ini TIDAK memanggil API sendiri: ia hanya
 /// menerima fungsi [fetchSuggestions] dari HomeScreen (logika terpisah dari UI).
-class GlassSearchBar extends StatefulWidget {
-  const GlassSearchBar({
+class AppSearchBar extends StatefulWidget {
+  const AppSearchBar({
     super.key,
     required this.onSubmitted,
     required this.onSuggestionSelected,
@@ -27,10 +25,10 @@ class GlassSearchBar extends StatefulWidget {
   final Future<List<CitySuggestion>> Function(String keyword) fetchSuggestions;
 
   @override
-  State<GlassSearchBar> createState() => _GlassSearchBarState();
+  State<AppSearchBar> createState() => _AppSearchBarState();
 }
 
-class _GlassSearchBarState extends State<GlassSearchBar> {
+class _AppSearchBarState extends State<AppSearchBar> {
   static const _debounce = Duration(milliseconds: 400);
   int _requestId = 0;
 
@@ -63,7 +61,7 @@ class _GlassSearchBarState extends State<GlassSearchBar> {
           widget.onSuggestionSelected(s);
         },
         fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) =>
-            _GlassField(
+            _Field(
               controller: controller,
               focusNode: focusNode,
               onSubmitted: (text) {
@@ -81,8 +79,8 @@ class _GlassSearchBarState extends State<GlassSearchBar> {
   }
 }
 
-class _GlassField extends StatelessWidget {
-  const _GlassField({
+class _Field extends StatelessWidget {
+  const _Field({
     required this.controller,
     required this.focusNode,
     required this.onSubmitted,
@@ -94,56 +92,54 @@ class _GlassField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(AppTheme.radiusL);
-    return ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(
-          sigmaX: AppTheme.glassBlur,
-          sigmaY: AppTheme.glassBlur,
-        ),
-        child: TextField(
-          controller: controller,
-          focusNode: focusNode,
-          textInputAction: TextInputAction.search,
-          onSubmitted: onSubmitted,
-          style: AppTheme.subtitle.copyWith(color: AppTheme.textPrimary),
-          cursorColor: AppTheme.accentCyan,
-          decoration: InputDecoration(
-            hintText: 'Cari kota, mis. jakarta',
-            hintStyle: AppTheme.subtitle.copyWith(color: AppTheme.textMuted),
-            filled: true,
-            fillColor: Colors.white.withValues(
-              alpha: AppTheme.glassFillOpacity,
-            ),
-            prefixIcon: const Icon(
-              Icons.search_rounded,
-              color: AppTheme.textSecondary,
-            ),
-            suffixIcon: IconButton(
+    final radius = BorderRadius.circular(100);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: AppTheme.softShadow,
+      ),
+      child: TextField(
+        controller: controller,
+        focusNode: focusNode,
+        textInputAction: TextInputAction.search,
+        onSubmitted: onSubmitted,
+        style: AppTheme.subtitle.copyWith(fontWeight: FontWeight.w600),
+        cursorColor: AppTheme.primary,
+        decoration: InputDecoration(
+          hintText: 'Cari kota, mis. bandung',
+          hintStyle: AppTheme.subtitle.copyWith(
+            color: AppTheme.textMuted,
+            fontWeight: FontWeight.w500,
+          ),
+          filled: true,
+          fillColor: AppTheme.surface,
+          prefixIcon: const Padding(
+            padding: EdgeInsets.only(left: 6),
+            child: Icon(Icons.search_rounded, color: AppTheme.textMuted),
+          ),
+          suffixIcon: Padding(
+            padding: const EdgeInsets.all(6),
+            child: IconButton.filled(
               tooltip: 'Cari kota',
-              icon: const Icon(
-                Icons.arrow_forward_rounded,
-                color: AppTheme.accentCyan,
+              style: IconButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
               ),
+              icon: const Icon(Icons.arrow_forward_rounded, size: 20),
               onPressed: () => onSubmitted(controller.text),
             ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 20,
-              vertical: 18,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: radius,
-              borderSide: BorderSide(
-                color: Colors.white.withValues(
-                  alpha: AppTheme.glassBorderOpacity,
-                ),
-              ),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: radius,
-              borderSide: const BorderSide(color: AppTheme.accentCyan),
-            ),
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 18,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: radius,
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: radius,
+            borderSide: const BorderSide(color: AppTheme.primary, width: 1.5),
           ),
         ),
       ),
@@ -170,61 +166,47 @@ class _SuggestionList extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Material(
-          color: Colors.transparent,
+          color: AppTheme.surface,
+          elevation: 8,
+          shadowColor: const Color(0x331E2A35),
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
           child: SizedBox(
             width: width,
-            child: ClipRRect(
-              borderRadius: radius,
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                child: Container(
-                  decoration: BoxDecoration(
-                    // Sedikit lebih pekat dari kartu biasa supaya teks saran
-                    // tetap terbaca di atas konten di belakangnya.
-                    color: AppTheme.navyLight.withValues(alpha: 0.85),
-                    borderRadius: radius,
-                    border: Border.all(
-                      color: Colors.white.withValues(
-                        alpha: AppTheme.glassBorderOpacity,
-                      ),
-                    ),
-                  ),
-                  child: ListView.separated(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    shrinkWrap: true,
-                    itemCount: options.length,
-                    separatorBuilder: (_, _) => Divider(
-                      height: 1,
-                      indent: 16,
-                      endIndent: 16,
-                      color: Colors.white.withValues(alpha: 0.08),
-                    ),
-                    itemBuilder: (context, i) {
-                      final s = options[i];
-                      return ListTile(
-                        dense: true,
-                        leading: const Icon(
-                          Icons.location_on_outlined,
-                          color: AppTheme.accentCyan,
-                          size: 20,
-                        ),
-                        title: Text(
-                          s.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTheme.body.copyWith(
-                            color: AppTheme.textPrimary,
-                          ),
-                        ),
-                        trailing: s.aqi == null
-                            ? null
-                            : Text('AQI ${s.aqi}', style: AppTheme.caption),
-                        onTap: () => onSelected(s),
-                      );
-                    },
-                  ),
-                ),
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              shrinkWrap: true,
+              itemCount: options.length,
+              separatorBuilder: (_, _) => const Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: AppTheme.border,
               ),
+              itemBuilder: (context, i) {
+                final s = options[i];
+                return ListTile(
+                  dense: true,
+                  leading: const Icon(
+                    Icons.location_on_rounded,
+                    color: AppTheme.primary,
+                    size: 20,
+                  ),
+                  title: Text(
+                    s.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.body.copyWith(
+                      color: AppTheme.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  trailing: s.aqi == null
+                      ? null
+                      : Text('AQI ${s.aqi}', style: AppTheme.caption),
+                  onTap: () => onSelected(s),
+                );
+              },
             ),
           ),
         ),

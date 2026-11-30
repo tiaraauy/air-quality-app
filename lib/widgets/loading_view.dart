@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
-import 'glass_card.dart';
+import 'soft_card.dart';
 
-/// State LOADING: kerangka (skeleton) bergaya kaca yang "berkilau"
+/// State LOADING: kerangka (skeleton) kartu putih yang "berkilau"
 /// (shimmer) dengan bentuk yang sama seperti konten aslinya.
 class LoadingView extends StatefulWidget {
   const LoadingView({super.key});
@@ -39,7 +39,7 @@ class _LoadingViewState extends State<LoadingView>
             return LinearGradient(
               colors: [
                 Colors.white.withValues(alpha: 0),
-                Colors.white.withValues(alpha: 0.12),
+                Colors.white.withValues(alpha: 0.7),
                 Colors.white.withValues(alpha: 0),
               ],
               stops: const [0.35, 0.5, 0.65],
@@ -51,7 +51,7 @@ class _LoadingViewState extends State<LoadingView>
           physics: const NeverScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
           children: [
-            GlassCard(
+            SoftCard(
               borderRadius: AppTheme.radiusL,
               padding: const EdgeInsets.all(24),
               child: Column(
@@ -67,21 +67,10 @@ class _LoadingViewState extends State<LoadingView>
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            GridView.count(
-              crossAxisCount: 3,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              children: List.generate(
-                6,
-                (_) => const GlassCard(
-                  borderRadius: AppTheme.radiusS,
-                  child: SizedBox.expand(),
-                ),
-              ),
-            ),
+            for (final height in const [88.0, 140.0, 200.0]) ...[
+              const SizedBox(height: 16),
+              SoftCard(child: SizedBox(height: height - 32)),
+            ],
           ],
         ),
       ),
@@ -103,7 +92,7 @@ class _Bone extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.10),
+        color: AppTheme.surfaceMuted,
         borderRadius: BorderRadius.circular(radius),
       ),
     );

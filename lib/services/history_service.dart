@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -50,7 +51,8 @@ class HistoryService {
         limit: maxItems,
       );
       return rows.map(SearchHistory.fromMap).toList();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('HistoryService.getAll gagal: $e');
       return const []; // riwayat bersifat bonus: gagal -> kosong saja
     }
   }
@@ -77,7 +79,8 @@ class HistoryService {
           [maxItems],
         );
       });
-    } catch (_) {
+    } catch (e) {
+      debugPrint('HistoryService.add gagal: $e');
       // Gagal menyimpan riwayat tidak boleh mengganggu tampilan data.
     }
   }

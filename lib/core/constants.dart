@@ -15,6 +15,7 @@ class AppConstants {
   /// Batas waktu tunggu request HTTP.
   static const Duration requestTimeout = Duration(seconds: 10);
 
-  /// Kota default bila belum ada kota tersimpan.
+  /// Kota utama default (Beranda) bila user belum memilih kota lain.
   static const String defaultCity = 'jakarta';
+  static const String defaultCityLabel = 'Jakarta';
 }

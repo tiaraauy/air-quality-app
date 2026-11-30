@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/aqi_utils.dart';
 import '../core/theme.dart';
-import 'glass_card.dart';
+import 'soft_card.dart';
 
 /// Kartu tips kesehatan singkat sesuai kategori AQI.
 class HealthTipCard extends StatelessWidget {
@@ -12,22 +12,21 @@ class HealthTipCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassCard(
-      padding: const EdgeInsets.all(18),
+    return SoftCard(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(10),
+            width: 42,
+            height: 42,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: category.color.withValues(alpha: 0.15),
-              boxShadow: AppTheme.glow(category.color, strength: 0.8),
+              color: AppTheme.tint(category.color, 0.18),
+              borderRadius: BorderRadius.circular(14),
             ),
             child: Icon(
-              Icons.health_and_safety_outlined,
+              Icons.favorite_rounded,
               color: category.color,
-              size: 22,
+              size: 20,
             ),
           ),
           const SizedBox(width: 14),
@@ -35,14 +34,8 @@ class HealthTipCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Tips Kesehatan',
-                  style: AppTheme.subtitle.copyWith(
-                    color: AppTheme.textPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
+                Text('Tips Kesehatan', style: AppTheme.subtitle),
+                const SizedBox(height: 2),
                 Text(category.tip, style: AppTheme.body),
               ],
             ),

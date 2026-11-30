@@ -16,6 +16,7 @@ class AirQuality {
     this.temperature,
     this.humidity,
     this.wind,
+    this.forecast = const [],
   });
 
   final int aqi;
@@ -34,6 +35,10 @@ class AirQuality {
   final double? temperature; // °C
   final double? humidity; // %
   final double? wind; // m/s
+
+  /// Prakiraan HARIAN PM2.5 (WAQI tidak menyediakan prakiraan per jam).
+  /// Hanya hari ini dan seterusnya; kosong bila stasiun tidak punya data.
+  final List<DailyForecast> forecast;
 
   /// Parsing aman: [json] adalah isi field `data` dari respons WAQI.
   /// Kalau AQI tidak valid (misal "-"), lempar [FormatException].
@@ -65,6 +70,7 @@ class AirQuality {
       temperature: read('t'),
       humidity: read('h'),
       wind: read('w'),
+      forecast: DailyForecast.listFromJson(_asMap(json['forecast'])),
     );
   }
 
@@ -79,6 +85,50 @@ class AirQuality {
     final s = time['s'];
     if (s is String) return DateTime.tryParse(s);
     return null;
+  }
+}
+
+/// Satu hari prakiraan dari `forecast.daily.pm25` WAQI.
+class DailyForecast {
+  const DailyForecast({
+    required this.day,
+    required this.avg,
+    required this.min,
+    required this.max,
+  });
+
+  final DateTime day;
+  final int avg;
+  final int min;
+  final int max;
+
+  /// Ambil maksimal 7 hari mulai HARI INI (WAQI kadang menyertakan hari
+  /// kemarin). Data rusak dilewati.
+  static List<DailyForecast> listFromJson(
+    Map<String, dynamic> forecast, {
+    DateTime? now,
+  }) {
+    final raw = _asMap(forecast['daily'])['pm25'];
+    if (raw is! List) return const [];
+    final n = now ?? DateTime.now();
+    final today = DateTime(n.year, n.month, n.day);
+
+    final result = <DailyForecast>[];
+    for (final item in raw.whereType<Map<String, dynamic>>()) {
+      final day = DateTime.tryParse(item['day']?.toString() ?? '');
+      final avg = _toDouble(item['avg']);
+      if (day == null || avg == null || day.isBefore(today)) continue;
+      result.add(
+        DailyForecast(
+          day: day,
+          avg: avg.round(),
+          min: (_toDouble(item['min']) ?? avg).round(),
+          max: (_toDouble(item['max']) ?? avg).round(),
+        ),
+      );
+    }
+    result.sort((a, b) => a.day.compareTo(b.day));
+    return result.take(7).toList();
   }
 }
 
